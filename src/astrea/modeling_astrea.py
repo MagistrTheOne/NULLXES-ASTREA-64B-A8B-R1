@@ -1,5 +1,7 @@
 import torch
 from torch import nn
+from torch.utils.checkpoint import checkpoint
+from transformers.generation import GenerationMixin
 from transformers import PreTrainedModel
 from transformers.modeling_outputs import CausalLMOutputWithPast, BaseModelOutputWithPast
 
@@ -24,8 +26,6 @@ class AstreaPreTrainedModel(PreTrainedModel):
         elif isinstance(module, nn.Embedding):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
-    def post_init(self):
-        self.apply(self._init_weights)
 
 
 class AstreaDecoderLayer(nn.Module):
@@ -52,7 +52,7 @@ class AstreaDecoderLayer(nn.Module):
             hidden_states,
             attention_mask=attention_mask,
             position_ids=position_ids,
-            cache=cache,
+            cache=cache if use_cache else None,
             layer_idx=self.layer_idx,
         )
         hidden_states = residual + hidden_states
@@ -110,45 +110,31 @@ class AstreaModel(AstreaPreTrainedModel):
         hidden_states = inputs_embeds
 
         batch_size, seq_len, _ = hidden_states.shape
-        if position_ids is None:
-            start = 0
-            if past_key_values is not None and past_key_values.key_cache[0] is not None:
-                start = past_key_values.key_cache[0].shape[2]
-            position_ids = torch.arange(start, start + seq_len, device=hidden_states.device).unsqueeze(0)
-
-        if attention_mask is None:
-            causal_mask = torch.triu(
-                torch.ones(seq_len, seq_len, dtype=torch.bool, device=hidden_states.device),
-                diagonal=1,
-            )
-            attention_mask = torch.zeros(
-                batch_size, 1, seq_len, seq_len, dtype=hidden_states.dtype, device=hidden_states.device
-            )
-            attention_mask = attention_mask.masked_fill(causal_mask[None, None, :, :], torch.finfo(hidden_states.dtype).min)
-        elif attention_mask.dtype != hidden_states.dtype:
-            attention_mask = attention_mask[:, None, None, :].to(dtype=hidden_states.dtype)
-            attention_mask = (1.0 - attention_mask) * torch.finfo(hidden_states.dtype).min
-
-        cache = past_key_values
-        if use_cache and cache is None:
-            cache = AstreaCache.new(len(self.layers))
-
         recurrent_config = self.config.recurrent_reasoning
         recurrent_enabled = recurrent_config["enabled"]
         if recurrent_iterations is None:
             recurrent_iterations = recurrent_config["default_iterations"]
-        recurrent_iterations = max(
-            recurrent_config["min_iterations"],
-            min(recurrent_iterations, recurrent_config["max_iterations"]),
-        )
+        if not recurrent_config["min_iterations"] <= recurrent_iterations <= recurrent_config["max_iterations"]:
+            raise ValueError("Invalid recurrent iteration count")
+        # Cache integration is deferred until generation and recurrence are validated.
+        if past_key_values is not None:
+            raise ValueError("ASTREA cache is not yet validated")
+        use_cache = False
+        cache = None
+        if position_ids is None:
+            if attention_mask is not None and attention_mask.ndim == 2:
+                position_ids = attention_mask.long().cumsum(-1).sub(1).clamp_min(0)
+            else:
+                position_ids = torch.arange(seq_len, device=hidden_states.device).unsqueeze(0)
+        if attention_mask is not None:
+            if attention_mask.ndim != 2 or attention_mask.shape != (batch_size, seq_len):
+                raise ValueError("Expected a batch-by-sequence padding mask")
+            attention_mask = attention_mask[:, None, None, :].to(torch.bool)
 
         all_router_info = []
-        recurrent_cache = None
         for layer_idx, decoder_layer in enumerate(self.layers):
-            if recurrent_enabled and recurrent_config["start_layer"] <= layer_idx <= recurrent_config["end_layer"]:
-                recurrent_cache = recurrent_cache
             if self.gradient_checkpointing and self.training:
-                hidden_states, cache, router_info = torch.utils.checkpoint.checkpoint(
+                hidden_states, cache, router_info = checkpoint(
                     decoder_layer,
                     hidden_states,
                     attention_mask,
@@ -198,7 +184,8 @@ class AstreaModel(AstreaPreTrainedModel):
         ), aux_loss, z_loss, router_logits
 
 
-class AstreaForCausalLM(AstreaPreTrainedModel):
+class AstreaForCausalLM(AstreaPreTrainedModel, GenerationMixin):
+    _tied_weights_keys = ["lm_head.weight"]
     config_class = AstreaConfig
 
     def __init__(self, config):
