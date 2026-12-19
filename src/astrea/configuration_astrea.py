@@ -17,11 +17,13 @@ class AstreaConfig(PretrainedConfig):
         max_position_embeddings=131072,
         initial_context_length=4096,
         num_routed_experts=64,
-        num_active_routed_experts=4,
+        num_active_routed_experts=5,
         num_shared_experts=1,
         expert_intermediate_size=1920,
         rms_norm_eps=1e-6,
-        rope_theta=10000.0,
+        rope_theta=1000000.0,
+        qk_norm=True,
+        rope_scale=1.0,
         attention_dropout=0.0,
         hidden_dropout=0.0,
         router_jitter=0.0,
@@ -33,7 +35,7 @@ class AstreaConfig(PretrainedConfig):
         pad_token_id=2,
         recurrent_reasoning=None,
         cognitive_state=None,
-        use_cache=True,
+        use_cache=False,
         torch_dtype="bfloat16",
         **kwargs,
     ):
@@ -59,6 +61,8 @@ class AstreaConfig(PretrainedConfig):
         self.expert_intermediate_size = expert_intermediate_size
         self.rms_norm_eps = rms_norm_eps
         self.rope_theta = rope_theta
+        self.qk_norm = qk_norm
+        self.rope_scale = rope_scale
         self.attention_dropout = attention_dropout
         self.hidden_dropout = hidden_dropout
         self.router_jitter = router_jitter
@@ -82,6 +86,8 @@ class AstreaConfig(PretrainedConfig):
             "session_isolation": True,
         } if cognitive_state is None else dict(cognitive_state)
 
+        self.recurrent_reasoning.setdefault('iteration_conditioning', True)
+        self.recurrent_reasoning.setdefault('variable_depth_training', False)
         self.validate()
 
     def validate(self):
@@ -100,7 +106,7 @@ class AstreaConfig(PretrainedConfig):
             raise ValueError("Invalid expert counts")
         if self.initial_context_length > self.max_position_embeddings:
             raise ValueError("Invalid context length")
-        if self.rms_norm_eps <= 0 or self.rope_theta <= 0:
+        if self.rms_norm_eps <= 0 or self.rope_theta <= 0 or self.rope_scale < 1:
             raise ValueError("Invalid normalization or RoPE")
         for name in ("attention_dropout", "hidden_dropout", "router_jitter"):
             if not 0 <= getattr(self, name) < 1:

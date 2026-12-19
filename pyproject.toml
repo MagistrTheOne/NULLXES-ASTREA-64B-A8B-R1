@@ -1,6 +1,6 @@
 [project]
 name = "astrea"
-version = "0.1.0"
+version = "0.2.0"
 description = "NULLXES ASTREA 64B-A8B R1 sparse mixture-of-experts causal language model"
 requires-python = ">=3.11"
 dependencies = []

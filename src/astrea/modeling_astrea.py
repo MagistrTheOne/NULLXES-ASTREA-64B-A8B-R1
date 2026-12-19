@@ -14,6 +14,7 @@ class AstreaCausalLMOutput(CausalLMOutputWithPast):
     aux_loss: torch.Tensor = None
     router_z_loss: torch.Tensor = None
     router_logits: tuple = None
+    expert_utilization: tuple = None
 from .attention import AstreaAttention
 from .cache import AstreaCache
 from .normalization import AstreaRMSNorm
@@ -85,9 +86,7 @@ class AstreaModel(AstreaPreTrainedModel):
         self.norm = AstreaRMSNorm(config.hidden_size, config.rms_norm_eps)
         recurrent_config = config.recurrent_reasoning
         if recurrent_config["enabled"]:
-            self.recurrent_block = AstreaRecurrentBlock(
-                recurrent_config["start_layer"], recurrent_config["end_layer"]
-            )
+            self.recurrent_block = AstreaRecurrentBlock(config)
         else:
             self.recurrent_block = None
         self.gradient_checkpointing = False
@@ -123,6 +122,8 @@ class AstreaModel(AstreaPreTrainedModel):
         recurrent_enabled = recurrent_config["enabled"]
         if recurrent_iterations is None:
             recurrent_iterations = recurrent_config["default_iterations"]
+            if self.training and recurrent_enabled and recurrent_config["variable_depth_training"]:
+                recurrent_iterations = int(torch.randint(recurrent_config["min_iterations"], recurrent_config["max_iterations"] + 1, (), device=hidden_states.device).item())
         if not recurrent_config["min_iterations"] <= recurrent_iterations <= recurrent_config["max_iterations"]:
             raise ValueError("Invalid recurrent iteration count")
         # Cache integration is deferred until generation and recurrence are validated.
@@ -161,7 +162,7 @@ class AstreaModel(AstreaPreTrainedModel):
                     use_cache=use_cache,
                 )
             if router_info:
-                all_router_info.append(router_info)
+                all_router_info.append({**router_info, 'iteration': 0, 'layer': layer_idx})
 
         if recurrent_enabled and recurrent_iterations > 1:
             recurrent_hidden, recurrent_info = self.recurrent_block(
@@ -187,10 +188,13 @@ class AstreaModel(AstreaPreTrainedModel):
             torch.zeros((), device=hidden_states.device, dtype=hidden_states.dtype),
         )
 
+        utilization = tuple((info['iteration'], info['layer'], info['expert_utilization']) for info in all_router_info)
+        aux_loss = aux_loss / len(all_router_info)
+        z_loss = z_loss / len(all_router_info)
         return BaseModelOutputWithPast(
             last_hidden_state=hidden_states,
             past_key_values=cache if use_cache else None,
-        ), aux_loss, z_loss, router_logits
+        ), aux_loss, z_loss, router_logits, utilization
 
 
 class AstreaForCausalLM(AstreaPreTrainedModel, GenerationMixin):
@@ -228,7 +232,7 @@ class AstreaForCausalLM(AstreaPreTrainedModel, GenerationMixin):
         inputs_embeds=None,
         **kwargs,
     ):
-        model_output, aux_loss, z_loss, router_logits = self.model(
+        model_output, aux_loss, z_loss, router_logits, utilization = self.model(
             input_ids=input_ids,
             attention_mask=attention_mask,
             position_ids=position_ids,
@@ -252,6 +256,7 @@ class AstreaForCausalLM(AstreaPreTrainedModel, GenerationMixin):
             loss = loss + self.config.router_z_loss_coef * z_loss
 
         return AstreaCausalLMOutput(
+            expert_utilization=utilization if output_router_logits else None,
             aux_loss=aux_loss,
             router_z_loss=z_loss,
             router_logits=tuple(router_logits) if router_logits is not None else None,

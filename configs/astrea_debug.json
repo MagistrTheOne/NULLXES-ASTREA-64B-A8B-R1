@@ -25,12 +25,17 @@
     "max_iterations": 2,
     "default_iterations": 1,
     "adaptive_halting": false,
-    "share_parameters": true
+    "share_parameters": true,
+    "iteration_conditioning": true,
+    "variable_depth_training": false
   },
   "cognitive_state": {
     "enabled": false,
     "state_size": 256,
     "session_isolation": true
   },
-  "use_cache": false
+  "use_cache": false,
+  "rope_theta": 1000000,
+  "qk_norm": true,
+  "rope_scale": 1
 }

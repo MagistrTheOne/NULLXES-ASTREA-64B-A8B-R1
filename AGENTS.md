@@ -6,7 +6,7 @@
 **Division:** Cognitive Intelligence Research  
 **Project:** ASTREA  
 **Generation:** R1  
-**Version:** 0.1.0  
+**Version:** 0.2.0  
 **Architecture:** Sparse Mixture-of-Experts Recurrent Transformer  
 **Project motto:** BEYOND SEQUENTIAL THOUGHT
 
@@ -65,15 +65,15 @@ The primary architecture is ASTREA 64B-A8B R1.
 | KV heads | 8 |
 | Head dimension | 128 |
 | Routed experts per layer | 64 |
-| Active routed experts | 4 |
+| Active routed experts | 5 |
 | Shared experts per layer | 1 |
 | Expert intermediate size | 1920, preliminary |
 | Vocabulary size | 131072 |
 | Maximum context target | 131072 |
 | Initial context target | 4096 |
 | Attention | GQA |
-| Position encoding | RoPE |
-| Normalization | RMSNorm |
+| Position encoding | FP32 RoPE, theta 1000000, scale 1 |
+| Normalization | RMSNorm + per-head QK RMSNorm |
 | Expert activation | SwiGLU |
 | Router computation | FP32 |
 | Weight precision | BF16 |
@@ -615,3 +615,6 @@ The current objective is architectural correctness and controlled initialization
 **ASTREA 64B-A8B — R1**
 
 **BEYOND SEQUENTIAL THOUGHT.**
+## Revision 0.2.0
+
+Fixed shared recurrence uses iteration embeddings and inter-pass RMSNorm. Variable-depth training is opt-in and requires synchronized iteration budgets for distributed execution. KV caching, adaptive halting, routing bias, grouped GEMM and persistent cognitive state remain deferred until remote validation. Native SDPA GQA requires compatible preinstalled PyTorch. No local execution.

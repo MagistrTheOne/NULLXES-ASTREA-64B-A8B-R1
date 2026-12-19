@@ -67,7 +67,7 @@ The target checkpoint format is sharded BF16 Safetensors with a complete weight 
 ## Development Status
 
 **Generation:** R1  
-**Version:** 0.1.0  
+**Version:** 0.2.0  
 **Architecture:** Sparse MoE Recurrent Transformer  
 **Target parameters:** 64B total / approximately 8B active  
 **Checkpoint status:** Not initialized  
@@ -84,3 +84,7 @@ Architecture capabilities remain subject to remote GPU validation.
 ## Implementation limitations
 
 The streaming exporter and remote authorization guard are implemented but not GPU-validated. The authorization environment variable ASTREA_REMOTE_AUTHORIZED=1 is an operator attestation, not proof of cloud hosting. Full export also requires explicit --validated approval. KV caching, adaptive halting, cognitive state integration and vLLM integration are deferred. Exported weights are not a complete tokenizer-ready release. No initialization or training has been performed.
+
+## Architecture revision 0.2.0
+
+Top-5 of 64 routed experts plus one shared expert per layer; QK RMSNorm; native SDPA GQA; FP32 RoPE with theta 1000000 and configurable linear scaling; iteration-conditioned recurrent suffix with inter-pass RMSNorm and opt-in variable-depth training. All changes are unvalidated on GPU. Long context remains a target, not a benchmark result.
