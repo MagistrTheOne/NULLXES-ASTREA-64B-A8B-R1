@@ -16,7 +16,7 @@ def count_config(config):
 
     embedding = v * h
     attention = 2 * h * heads * d + 2 * h * kv_heads * d
-    norm = 2 * h * l
+    norm = 2 * h
     router = h * routed
     expert = 3 * h * expert_i
     routed_experts = routed * expert
@@ -29,7 +29,7 @@ def count_config(config):
     active_attention = attention
     active_moe = router + active * expert + shared * expert
     active_per_layer = active_attention + active_moe + 2 * h
-    active = l * active_per_layer
+    active = embedding + lm_head + final_norm + l * active_per_layer
 
     recurrent_iterations = config.recurrent_reasoning["default_iterations"]
     recurrent_active_extra = 0
