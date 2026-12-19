@@ -54,3 +54,16 @@ def count_config(config):
         "recurrent_active_parameters_extra": recurrent_active_extra,
         "active_parameters_with_default_recurrence": active + recurrent_active_extra,
     }
+
+
+def main():
+    import argparse
+    from types import SimpleNamespace
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", required=True)
+    args = parser.parse_args()
+    config = SimpleNamespace(**json.loads(Path(args.config).read_text(encoding="utf-8")))
+    print(json.dumps(count_config(config), indent=2))
+
+if __name__ == "__main__":
+    main()

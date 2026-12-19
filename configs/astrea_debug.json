@@ -1,6 +1,8 @@
 {
   "model_type": "astrea",
-  "architectures": ["AstreaForCausalLM"],
+  "architectures": [
+    "AstreaForCausalLM"
+  ],
   "vocab_size": 256,
   "hidden_size": 256,
   "num_hidden_layers": 4,
@@ -29,5 +31,6 @@
     "enabled": false,
     "state_size": 256,
     "session_isolation": true
-  }
+  },
+  "use_cache": false
 }

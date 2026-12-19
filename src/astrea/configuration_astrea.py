@@ -81,3 +81,39 @@ class AstreaConfig(PretrainedConfig):
             "state_size": hidden_size,
             "session_isolation": True,
         } if cognitive_state is None else dict(cognitive_state)
+
+        self.validate()
+
+    def validate(self):
+        for name in ("vocab_size", "hidden_size", "num_hidden_layers", "num_attention_heads",
+                     "num_key_value_heads", "head_dim", "max_position_embeddings",
+                     "initial_context_length", "num_routed_experts", "num_active_routed_experts",
+                     "expert_intermediate_size"):
+            value = getattr(self, name)
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"Invalid {name}")
+        if self.hidden_size != self.num_attention_heads * self.head_dim or self.head_dim % 2:
+            raise ValueError("Invalid attention dimensions")
+        if self.num_attention_heads % self.num_key_value_heads:
+            raise ValueError("Invalid GQA ratio")
+        if self.num_active_routed_experts > self.num_routed_experts or self.num_shared_experts < 0:
+            raise ValueError("Invalid expert counts")
+        if self.initial_context_length > self.max_position_embeddings:
+            raise ValueError("Invalid context length")
+        if self.rms_norm_eps <= 0 or self.rope_theta <= 0:
+            raise ValueError("Invalid normalization or RoPE")
+        for name in ("attention_dropout", "hidden_dropout", "router_jitter"):
+            if not 0 <= getattr(self, name) < 1:
+                raise ValueError(f"Invalid {name}")
+        for name in ("bos_token_id", "eos_token_id", "pad_token_id"):
+            if not 0 <= getattr(self, name) < self.vocab_size:
+                raise ValueError(f"Invalid {name}")
+        r = self.recurrent_reasoning
+        if not 0 <= r["start_layer"] <= r["end_layer"] == self.num_hidden_layers - 1:
+            raise ValueError("Recurrent block must be a decoder suffix")
+        if not 1 <= r["min_iterations"] <= r["default_iterations"] <= r["max_iterations"] <= 8:
+            raise ValueError("Invalid recurrence budget")
+        if r["adaptive_halting"] or not r["share_parameters"]:
+            raise ValueError("Only fixed shared recurrence is implemented")
+        if self.cognitive_state["enabled"]:
+            raise ValueError("Cognitive state integration is not implemented")

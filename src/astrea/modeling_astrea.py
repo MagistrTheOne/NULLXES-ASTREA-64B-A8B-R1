@@ -1,4 +1,5 @@
 import torch
+from dataclasses import dataclass
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 from transformers.generation import GenerationMixin
@@ -6,6 +7,13 @@ from transformers import PreTrainedModel
 from transformers.modeling_outputs import CausalLMOutputWithPast, BaseModelOutputWithPast
 
 from .configuration_astrea import AstreaConfig
+from .remote import require_remote
+
+@dataclass
+class AstreaCausalLMOutput(CausalLMOutputWithPast):
+    aux_loss: torch.Tensor = None
+    router_z_loss: torch.Tensor = None
+    router_logits: tuple = None
 from .attention import AstreaAttention
 from .cache import AstreaCache
 from .normalization import AstreaRMSNorm
@@ -68,6 +76,7 @@ class AstreaModel(AstreaPreTrainedModel):
     config_class = AstreaConfig
 
     def __init__(self, config):
+        require_remote()
         super().__init__(config)
         self.embed_tokens = nn.Embedding(config.vocab_size, config.hidden_size)
         self.layers = nn.ModuleList(
@@ -189,6 +198,7 @@ class AstreaForCausalLM(AstreaPreTrainedModel, GenerationMixin):
     config_class = AstreaConfig
 
     def __init__(self, config):
+        require_remote()
         super().__init__(config)
         self.model = AstreaModel(config)
         self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
@@ -241,7 +251,10 @@ class AstreaForCausalLM(AstreaPreTrainedModel, GenerationMixin):
             loss = loss + self.config.router_aux_loss_coef * aux_loss
             loss = loss + self.config.router_z_loss_coef * z_loss
 
-        return CausalLMOutputWithPast(
+        return AstreaCausalLMOutput(
+            aux_loss=aux_loss,
+            router_z_loss=z_loss,
+            router_logits=tuple(router_logits) if router_logits is not None else None,
             loss=loss,
             logits=logits,
             past_key_values=model_output.past_key_values,

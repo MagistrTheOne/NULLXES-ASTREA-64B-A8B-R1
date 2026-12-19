@@ -80,3 +80,7 @@ Architecture capabilities remain subject to remote GPU validation.
 **NULLXES GROUP — ASTREA R1**
 
 **BEYOND SEQUENTIAL THOUGHT.**
+
+## Implementation limitations
+
+The streaming exporter and remote authorization guard are implemented but not GPU-validated. The authorization environment variable ASTREA_REMOTE_AUTHORIZED=1 is an operator attestation, not proof of cloud hosting. Full export also requires explicit --validated approval. KV caching, adaptive halting, cognitive state integration and vLLM integration are deferred. Exported weights are not a complete tokenizer-ready release. No initialization or training has been performed.

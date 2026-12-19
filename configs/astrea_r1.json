@@ -1,6 +1,8 @@
 {
   "model_type": "astrea",
-  "architectures": ["AstreaForCausalLM"],
+  "architectures": [
+    "AstreaForCausalLM"
+  ],
   "vocab_size": 131072,
   "hidden_size": 4096,
   "num_hidden_layers": 40,
@@ -13,11 +15,11 @@
   "num_active_routed_experts": 4,
   "num_shared_experts": 1,
   "expert_intermediate_size": 1920,
-  "rms_norm_eps": 1e-6,
-  "rope_theta": 10000.0,
-  "attention_dropout": 0.0,
-  "hidden_dropout": 0.0,
-  "router_jitter": 0.0,
+  "rms_norm_eps": 0.000001,
+  "rope_theta": 10000,
+  "attention_dropout": 0,
+  "hidden_dropout": 0,
+  "router_jitter": 0,
   "router_z_loss_coef": 0.001,
   "router_aux_loss_coef": 0.001,
   "tie_word_embeddings": true,
@@ -37,5 +39,5 @@
     "state_size": 4096,
     "session_isolation": true
   },
-  "use_cache": true
+  "use_cache": false
 }

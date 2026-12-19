@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from tokenizers import Tokenizer
+from tokenizers.decoders import ByteLevel as ByteLevelDecoder
 from tokenizers.models import BPE
 from tokenizers.pre_tokenizers import ByteLevel
 from tokenizers.trainers import BpeTrainer
@@ -27,7 +28,7 @@ SPECIAL_TOKENS = [
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--corpus", default="")
+    parser.add_argument("--corpus", required=True)
     parser.add_argument("--output", default="tokenizer")
     args = parser.parse_args()
 
@@ -35,6 +36,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     tokenizer = Tokenizer(BPE(unk_token="<|end|>"))
     tokenizer.pre_tokenizer = ByteLevel(add_prefix_space=False)
+    tokenizer.decoder = ByteLevelDecoder()
 
     corpus_files = []
     if args.corpus:
@@ -50,13 +52,11 @@ def main():
         initial_alphabet=ByteLevel.alphabet(),
         show_progress=False,
     )
-    if corpus_files:
-        tokenizer.train(corpus_files, trainer)
-    else:
-        tokenizer.train_from_iterator(
-            ["ASTREA architecture validation", "1234567890", '{"json":true}', "print('Unicode: Привет')"],
-            trainer,
-        )
+    if not corpus_files:
+        raise ValueError("Approved corpus is required")
+    tokenizer.train(sorted(corpus_files), trainer)
+    if tokenizer.get_vocab_size() != 131072:
+        raise ValueError("Corpus did not produce target vocabulary")
 
     tokenizer.save(str(output / "tokenizer.json"))
     (output / "tokenizer_config.json").write_text(
@@ -73,7 +73,7 @@ def main():
         ),
         encoding="utf-8",
     )
-    special_map = {token: token for token in SPECIAL_TOKENS}
+    special_map = {"bos_token": SPECIAL_TOKENS[0], "eos_token": SPECIAL_TOKENS[1], "pad_token": SPECIAL_TOKENS[2], "unk_token": "<|end|>", "additional_special_tokens": SPECIAL_TOKENS[3:-1]}
     (output / "special_tokens_map.json").write_text(
         json.dumps(special_map, indent=2),
         encoding="utf-8",
