@@ -18,15 +18,16 @@ class AstreaRouter(nn.Module):
                 1.0 - self.jitter, 1.0 + self.jitter
             )
 
-        router_logits = self.gate(hidden_states.float())
+        with torch.autocast(device_type=hidden_states.device.type, enabled=False):
+            router_logits = F.linear(hidden_states.float(), self.gate.weight.float())
         top_logits, top_indices = torch.topk(router_logits, k=self.top_k, dim=-1)
         top_weights = F.softmax(top_logits, dim=-1, dtype=torch.float32)
 
         density = F.softmax(router_logits, dim=-1)
         expert_mask = F.one_hot(top_indices, num_classes=self.num_experts).float()
         expert_mask = expert_mask.sum(dim=1)
-        tokens_per_expert = expert_mask.mean(dim=0)
-        routing_probabilities = density.mean(dim=(0, 1))
+        tokens_per_expert = expert_mask.mean(dim=0) / self.top_k
+        routing_probabilities = density.mean(dim=0)
         aux_loss = self.num_experts * torch.sum(
             routing_probabilities * tokens_per_expert
         )
